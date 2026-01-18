@@ -1,8 +1,42 @@
 defmodule ExDoubleEntry.AccountBalance do
+  @moduledoc """
+  Defines the Ecto schema and operations for account balances.
+
+  ## Schema fields
+
+  - `:identifier` - Unique identifier for the account.
+  - `:currency` - Currency code for the balance.
+  - `:scope` - Optional scope for the account.
+  - `:balance_amount` - The current balance as an integer (in the smallest unit of the currency).
+  - Timestamps with microsecond precision (`:utc_datetime_usec`).
+
+  ## Key functions
+
+  - `find/1`: Retrieves an `%AccountBalance{}` for a given `%Account{}` without locking.
+  - `create!/1`: Creates a new `%AccountBalance{}` with zero balance for an `%Account{}`.
+  - `for_account!/2`: Retrieves or creates an `%AccountBalance{}` for an `%Account{}`, with optional locking.
+  - `for_account/2`: Retrieves an `%AccountBalance{}` for an `%Account{}`, with optional locking.
+  - `lock!/1`: Locks and retrieves an `%AccountBalance{}` for an `%Account{}` (uses row-level locking for Postgres/MySQL; relies on transaction serialization in WAL mode for SQLite3).
+  - `lock_multi!/2`: Locks multiple accounts in a transaction and executes a function atomically (sorted to avoid deadlocks).
+  - `update_balance!/2`: Updates the balance of a locked `%AccountBalance{}`.
+
+  ## Database considerations
+
+  - Supports Postgres (default), MySQL, and SQLite3 via the `:db` compile-time configuration.
+  - For SQLite3 (`db: :sqlite3`), row-level locking is skipped, relying on WAL mode for serialization; use in environments of low concurrency / write contention only.
+  - Unique constraint on `[:scope, :currency, :identifier]` with adapter-specific naming (prefixed accordingly for SQLite3).
+
+  See `ExDoubleEntry.Transfer` for transfer operations that use these balances.
+  """
+
   use Ecto.Schema
   import Ecto.{Changeset, Query}
 
   alias ExDoubleEntry.{Account, AccountBalance}
+
+  @db Application.compile_env(:ex_double_entry, :db, :postgres)
+
+  defp repo(), do: ExDoubleEntry.repo()
 
   schema "#{ExDoubleEntry.db_table_prefix()}account_balances" do
     field(:identifier, ExDoubleEntry.EctoType.Identifier)
@@ -17,7 +51,18 @@ defmodule ExDoubleEntry.AccountBalance do
     %AccountBalance{}
     |> cast(params, [:identifier, :currency, :scope, :balance_amount])
     |> validate_required([:identifier, :currency, :balance_amount])
-    |> unique_constraint(:identifier, name: :scope_currency_identifier_index)
+    |> unique_constraint(:identifier, name: constraint_name())
+  end
+
+  @dialyzer {:nowarn_function, constraint_name: 0}
+  defp constraint_name do
+    base_name = "scope_currency_identifier_index"
+
+    case @db do
+      :sqlite3 -> "#{ExDoubleEntry.db_table_prefix()}account_balances_#{base_name}"
+      db when db in [:postgres, :mysql] -> base_name
+    end
+    |> String.to_atom()
   end
 
   def find(%Account{} = account) do
@@ -32,7 +77,7 @@ defmodule ExDoubleEntry.AccountBalance do
       balance_amount: 0
     }
     |> changeset()
-    |> ExDoubleEntry.repo().insert!()
+    |> repo().insert!()
   end
 
   def for_account!(%Account{} = account) do
@@ -60,7 +105,7 @@ defmodule ExDoubleEntry.AccountBalance do
     )
     |> scope_cond(scope)
     |> lock_cond(lock)
-    |> ExDoubleEntry.repo().one()
+    |> repo().one()
   end
 
   defp scope_cond(query, scope) do
@@ -72,8 +117,8 @@ defmodule ExDoubleEntry.AccountBalance do
 
   defp lock_cond(query, lock) do
     case lock do
-      true -> lock(query, "FOR SHARE NOWAIT")
-      false -> query
+      true when @db != :sqlite3 -> lock(query, "FOR SHARE NOWAIT")
+      _ -> query
     end
   end
 
@@ -82,8 +127,8 @@ defmodule ExDoubleEntry.AccountBalance do
   end
 
   def lock_multi!(accounts, fun) do
-    ExDoubleEntry.repo().transaction(fn ->
-      accounts |> Enum.sort() |> Enum.map(fn account -> lock!(account) end)
+    repo().transaction(fn ->
+      accounts |> Enum.sort() |> Enum.each(fn account -> lock!(account) end)
       fun.()
     end)
   end
@@ -92,6 +137,6 @@ defmodule ExDoubleEntry.AccountBalance do
     account
     |> lock!()
     |> Ecto.Changeset.change(balance_amount: balance_amount)
-    |> ExDoubleEntry.repo().update!()
+    |> repo().update!()
   end
 end
