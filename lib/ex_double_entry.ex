@@ -10,12 +10,10 @@ defmodule ExDoubleEntry do
   - `transfer!/1`: Performs a validated, atomic transfer (raising on errors).
   - `transfer/1`: Non-raising variant of `transfer!/1`.
   """
-  @db_table_prefix Application.compile_env(:ex_double_entry, :db_table_prefix, nil)
-  @repo Application.compile_env(:ex_double_entry, :repo, ExDoubleEntry.Repo)
 
-  def db_table_prefix, do: @db_table_prefix
+  def db_table_prefix, do: Application.get_env(:ex_double_entry, :db_table_prefix, nil)
 
-  def repo, do: @repo
+  def repo, do: Application.fetch_env!(:ex_double_entry, :repo)
 
   @doc """
   ## Examples
