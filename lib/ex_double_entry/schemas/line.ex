@@ -40,6 +40,8 @@ defmodule ExDoubleEntry.Line do
 
   alias ExDoubleEntry.{AccountBalance, Line}
 
+  defp repo(), do: ExDoubleEntry.repo()
+
   schema "#{ExDoubleEntry.db_table_prefix()}lines" do
     field(:account_identifier, ExDoubleEntry.EctoType.Identifier)
     field(:account_scope, ExDoubleEntry.EctoType.Scope)
@@ -98,12 +100,12 @@ defmodule ExDoubleEntry.Line do
       account_balance_id: account.id
     }
     |> changeset()
-    |> ExDoubleEntry.repo().insert!()
+    |> repo().insert!()
   end
 
   def update_partner_line_id!(%Line{} = line, partner_line_id) do
     line
     |> Ecto.Changeset.change(partner_line_id: partner_line_id)
-    |> ExDoubleEntry.repo().update!()
+    |> repo().update!()
   end
 end
