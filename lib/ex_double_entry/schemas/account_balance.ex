@@ -36,6 +36,8 @@ defmodule ExDoubleEntry.AccountBalance do
 
   @db Application.compile_env(:ex_double_entry, :db, :postgres)
 
+  defp repo(), do: ExDoubleEntry.repo()
+
   schema "#{ExDoubleEntry.db_table_prefix()}account_balances" do
     field(:identifier, ExDoubleEntry.EctoType.Identifier)
     field(:currency, ExDoubleEntry.EctoType.Currency)
@@ -75,7 +77,7 @@ defmodule ExDoubleEntry.AccountBalance do
       balance_amount: 0
     }
     |> changeset()
-    |> ExDoubleEntry.repo().insert!()
+    |> repo().insert!()
   end
 
   def for_account!(%Account{} = account) do
@@ -103,7 +105,7 @@ defmodule ExDoubleEntry.AccountBalance do
     )
     |> scope_cond(scope)
     |> lock_cond(lock)
-    |> ExDoubleEntry.repo().one()
+    |> repo().one()
   end
 
   defp scope_cond(query, scope) do
@@ -125,7 +127,7 @@ defmodule ExDoubleEntry.AccountBalance do
   end
 
   def lock_multi!(accounts, fun) do
-    ExDoubleEntry.repo().transaction(fn ->
+    repo().transaction(fn ->
       accounts |> Enum.sort() |> Enum.each(fn account -> lock!(account) end)
       fun.()
     end)
@@ -135,6 +137,6 @@ defmodule ExDoubleEntry.AccountBalance do
     account
     |> lock!()
     |> Ecto.Changeset.change(balance_amount: balance_amount)
-    |> ExDoubleEntry.repo().update!()
+    |> repo().update!()
   end
 end
